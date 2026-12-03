@@ -132,6 +132,7 @@ from mcpgateway.routers.email_auth import create_access_token
 from mcpgateway.schemas import (
     _encode_auth_headers_list,
     A2AAgentCreate,
+    A2AAgentPluginBindingRequest,
     A2AAgentRead,
     A2AAgentUpdate,
     CatalogBulkRegisterRequest,
@@ -7542,7 +7543,7 @@ async def admin_add_team_members(
         if errors:
             result_parts.append(f'<p class="text-red-600 dark:text-red-400">✗ {len(errors)} error(s)</p>')
             for error in errors[:5]:  # Show first 5 errors
-                result_parts.append(f'<p class="text-xs text-red-500 dark:text-red-400 ml-4">• {error}</p>')
+                result_parts.append(f'<p class="text-xs text-red-500 dark:text-red-400 ml-4">• {html.escape(error)}</p>')
             if len(errors) > 5:
                 result_parts.append(f'<p class="text-xs text-red-500 dark:text-red-400 ml-4">... and {len(errors) - 5} more</p>')
 
@@ -7645,7 +7646,7 @@ async def admin_update_team_member_role(
         # Return success message with auto-close and refresh
         success_html = f"""
         <div class="text-green-500 text-center p-4">
-            <p>Role updated successfully for {user_email}</p>
+            <p>Role updated successfully for {html.escape(user_email)}</p>
         </div>
         """
         response = HTMLResponse(content=success_html)
@@ -7725,7 +7726,7 @@ async def admin_remove_team_member(
         # Return success message with script to refresh modal
         success_html = f"""
         <div class="text-green-500 text-center p-4">
-            <p>Member {user_email} removed successfully</p>
+            <p>Member {html.escape(user_email)} removed successfully</p>
         </div>
         """
         response = HTMLResponse(content=success_html)
@@ -8096,7 +8097,7 @@ async def admin_approve_join_request(team_id: str, request_id: str, db: Session 
         response = HTMLResponse(
             content=f"""
         <div class="text-green-600 text-center p-4">
-            <p>Join request approved! {member.user_email} is now a team member.</p>
+            <p>Join request approved! {html.escape(member.user_email)} is now a team member.</p>
         </div>
         """,
             status_code=200,
@@ -8930,20 +8931,23 @@ async def admin_get_user_edit(
             # This is not a password value; suppress Bandit false positive B105.
             password_requirements_html = ""  # nosec B105
 
-        # Create edit form HTML
+        safe_email = html.escape(user_obj.email)
+        safe_full_name = html.escape(user_obj.full_name or "")
+        safe_update_url = html.escape(f"{root_path}/admin/users/{urllib.parse.quote(decoded_email, safe='')}/update")
+
         edit_form = f"""
         <div id="user-edit-modal-content" class="space-y-4">
             <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Edit User</h3>
             <div id="edit-user-error"></div>
-            <form hx-post="{root_path}/admin/users/{user_email}/update" hx-target="#edit-user-error" hx-swap="innerHTML" class="space-y-4">
+            <form hx-post="{safe_update_url}" hx-target="#edit-user-error" hx-swap="innerHTML" class="space-y-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
-                    <input type="email" name="email" value="{user_obj.email}" readonly
+                    <input type="email" name="email" value="{safe_email}" readonly
                            class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white">
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Full Name</label>
-                    <input type="text" name="full_name" value="{user_obj.full_name or ""}" required
+                    <input type="text" name="full_name" value="{safe_full_name}" required
                            class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 text-gray-900 dark:text-white">
                 </div>
                 {
@@ -18859,30 +18863,45 @@ async def admin_create_a2a_plugin_binding(
                 status_code=400,
             )
 
-        if mode not in {"enforce", "report", "disabled"}:
-            return HTMLResponse(
-                content=f'<div class="bg-red-50 p-4 rounded text-red-700">Invalid mode: {html.escape(mode)}</div>',
-                status_code=400,
+        try:
+            binding_request = A2AAgentPluginBindingRequest(
+                agent_name=agent_name,
+                plugin_id=plugin_id,
+                mode=mode,
+                priority=priority,
+                config=config,
+                on_error=on_error,
             )
-        if on_error not in {"fail", "ignore", "disable", None}:
+        except ValidationError as exc:
+            parts = []
+            for err in exc.errors():
+                loc = err.get("loc") or ()
+                field = loc[-1] if loc else "request"
+                parts.append(f"Invalid {field}: {err.get('msg', 'validation error')}")
             return HTMLResponse(
-                content=f'<div class="bg-red-50 p-4 rounded text-red-700">Invalid on_error: {html.escape(on_error)}</div>',
+                content=f'<div class="bg-red-50 p-4 rounded text-red-700">{html.escape("; ".join(parts) or "Invalid request")}</div>',
                 status_code=400,
             )
 
         caller_email = get_user_email(user)
         service = A2AAgentPluginBindingService()
-        service.upsert_binding(
-            db=db,
-            team_id=team_id,
-            agent_name=agent_name,
-            plugin_id=plugin_id,
-            mode=mode,
-            priority=priority,
-            config=config,
-            on_error=on_error,
-            caller_email=caller_email,
-        )
+        try:
+            service.upsert_binding(
+                db=db,
+                team_id=team_id,
+                agent_name=binding_request.agent_name,
+                plugin_id=binding_request.plugin_id,
+                mode=binding_request.mode,
+                priority=binding_request.priority,
+                config=binding_request.config,
+                on_error=binding_request.on_error,
+                caller_email=caller_email,
+            )
+        except ValueError as exc:
+            return HTMLResponse(
+                content=f'<div class="bg-red-50 p-4 rounded text-red-700">{html.escape(str(exc))}</div>',
+                status_code=400,
+            )
         db.commit()
 
     except Exception as e:
