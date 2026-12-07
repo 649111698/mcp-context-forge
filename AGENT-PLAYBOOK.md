@@ -216,6 +216,9 @@
    `src/i18n/locales/{en-US,es-ES,pt-BR}/navigation.json`（navigation.toolApis 键）、
    同目录 `index.ts`（toolApis 导入与展开）；`toolApis.json`/`tool-apis/`/`ToolApis.*` 为纯新增文件无冲突。
    ⚠️ i18n 三 locale 键必须齐平（locales.test.ts 强制），冲突解完三个文件都要看。
+   ⚠️ zh-CN 是 fork 自维护 locale：上游合并给 en-US 加新键后 locales.test.ts 会红（zh-CN 缺译），
+   需按 en-US 原文补 zh-CN 翻译（2026-12-07 一次补了 53 键；用 fs 直读各 namespace JSON 合并后
+   diff en-US vs zh-CN 可得精确清单，vitest 断言里的数组会被截断看不全）。
    MCP APIs 功能调用的网关 JSON API（/admin/tool-apis*）在网关仓，后端先同步、前端后验证。
    web-ui 暂不构建镜像（生产未部署前端；要部署时再补构建推送流程）。
 
