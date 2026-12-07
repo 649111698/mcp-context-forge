@@ -73,7 +73,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: gateway
-          image: registry.cn-shanghai.aliyuncs.com/pexetech/mcp-hub:v1.1.2-56c5135eb
+          image: registry.cn-shanghai.aliyuncs.com/pexetech/mcp-hub:v1.1.2-1e37dadf9
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

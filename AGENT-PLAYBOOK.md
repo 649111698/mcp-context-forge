@@ -114,7 +114,11 @@
    print("overlay written")
    EOF
    SHA=$(git rev-parse --short HEAD)
+   # ⚠️ --provenance=false --sbom=false 必须带（2026-12-07 踩过）：buildx 默认附带的
+   #   attestation/OCI-empty 清单 ACR 拒收（denied: unknown manifest class for
+   #   application/vnd.oci.empty.v1+json），构建成功但推送失败。
    docker buildx build -f Containerfile.mirror --platform linux/amd64 \
+     --provenance=false --sbom=false \
      --build-arg ENABLE_RUST=false --build-arg ENABLE_RUST_MCP_RMCP=false \
      -t registry.cn-shanghai.aliyuncs.com/pexetech/mcp-hub:v1.1.0-$SHA \
      -t registry.cn-shanghai.aliyuncs.com/pexetech/mcp-hub:latest --push . \
@@ -178,7 +182,8 @@
    #  - GET /admin/tool-apis/partial → 200 且含「已保存」（中文页）
    #  - GET /static/css/tailwind.min.css → 200 且含 --color-indigo-600:#1677ff（fork 主题色；
    #    2026-10-20 起上游把 CSS 挪进 /static/css/ 子目录，旧路径 /static/tailwind.min.css 已 404）
-   #  - DB: SELECT version_num FROM alembic_version → 应为 d3f6a9b1c5e8（2026-10-26 起 instructions 两连迁移；除非本次有新迁移）
+   #  - DB: SELECT version_num FROM alembic_version → 应与 `cd mcpgateway && alembic heads` 输出一致
+   #    （2026-12-07 时为 c4e8a1d7f2b9 add_card_status_and_drift_flags_to_a2a；playbook 不再硬编码版本号）
    #  - 新前端入口: curl http://localhost:4448/healthz → 200（镜像内置 BFF；404/超时=WEBUI_REDIS_URL 未生效）
    #    浏览器开 http://localhost:4448/app/login 能登录（新前端完整链路）
    # 铸 JWT：source .env.aliyun.local 后
