@@ -152,7 +152,7 @@
         <td class="px-3 py-2.5 whitespace-nowrap text-sm w-28">
           <div class="flex flex-col gap-1">
             <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium w-fit {% if agent.enabled %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200{% else %}bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200{% endif %}">{% if agent.enabled %}● Active{% else %}● Inactive{% endif %}</span>
-            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium w-fit {% if agent.reachable %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200{% else %}bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200{% endif %}">{% if agent.reachable %}● Reachable{% else %}● Unreachable{% endif %}</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium w-fit {% if agent.reachable is none %}bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200{% elif agent.reachable %}bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200{% else %}bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200{% endif %}">{% if agent.reachable is none %}● Not checked{% elif agent.reachable %}● Reachable{% else %}● Unreachable{% endif %}</span>
           </div>
         </td>
         <td class="px-3 py-2.5 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 w-20" title="{{ agent.ownerEmail }}">
