@@ -78,6 +78,7 @@
      uv run python -c "import mcpgateway.main; print('IMPORT_OK')"
    ```
    已知问题（**预存在，不要修也不要慌**）：`tests/unit/mcpgateway/test_main.py` 与 `tests/e2e/test_gateway_async_lifecycle.py` 在同一批执行时后者会 3 failed（test_main 状态污染），单独跑全过。
+   同类（2026-12-18 发现）：`services/test_csrf_service.py` 与 `middleware/test_admin_csrf_binding.py` 同进程混跑时后者的 bound-cookie 测试红——前者的 `test_get_csrf_service_uses_app_settings` 退出后 `get_csrf_service()` 单例仍缓存着 mock 绑定的 settings；分目录单跑全绿，上游测试隔离债。
 4. **构建镜像**（完整 overlay 配方，逐坑试出来的，别改）：
    ```bash
    python3 - <<'EOF'
