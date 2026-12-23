@@ -59,7 +59,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
 from jsonpath_ng.ext import parse
 from jsonpath_ng.jsonpath import JSONPath
-import orjson
+import meteorjson as orjson
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
@@ -5453,7 +5453,7 @@ async def create_a2a_agent(
     agent: A2AAgentCreate,
     request: Request,
     team_id: Optional[str] = Body(None, description="Team ID to assign agent to"),
-    visibility: Optional[str] = Body("public", description="Agent visibility: private, team, public"),
+    visibility: Optional[str] = Body(None, description="Agent visibility: private, team, public"),
     db: Session = Depends(get_db),
     user=Depends(get_current_user_with_permissions),
 ) -> A2AAgentRead:
@@ -5464,7 +5464,7 @@ async def create_a2a_agent(
         agent (A2AAgentCreate): The data for the new agent.
         request (Request): The FastAPI request object for metadata extraction.
         team_id (Optional[str]): Team ID to assign the agent to.
-        visibility (str): Agent visibility level (private, team, public).
+        visibility (Optional[str]): Overrides agent.visibility. Omission uses the nested value.
         db (Session): The database session used to interact with the data store.
         user (str): The authenticated user making the request.
 
@@ -5481,7 +5481,9 @@ async def create_a2a_agent(
         scoped_email, token_teams = get_scoped_resource_access_context(request, user)
         user_email = scoped_email or get_user_email(user)
         token_team_id = getattr(request.state, "team_id", None)
-        visibility = visibility or agent.visibility
+        if visibility is None and agent.visibility is None and (await request.json()).get("visibility", "public") is None:
+            raise PublicValidationError("Invalid A2A agent visibility")
+        visibility = visibility or agent.visibility or "public"
 
         # SECURITY: Public-only tokens (teams == []) cannot create team/private resources
         is_public_only_token = token_teams is not None and len(token_teams) == 0
@@ -6000,7 +6002,9 @@ async def list_a2a_tasks(
         user: Authenticated user.
 
     Returns:
-        Dict with ``tasks`` and ``nextPageToken`` (empty string on the last page).
+        Dict with ``tasks``, ``nextPageToken`` (empty string on the last page) and ``stateCounts``,
+        the task count per stored state across all pages, limited to the caller's own tasks
+        when the caller does not manage the agent.
     """
     service = _require_a2a_service()
     _, _, owner_email = await _resolve_a2a_task_scope(service, db, request, user, agent_id)
@@ -6008,7 +6012,7 @@ async def list_a2a_tasks(
     rows = service.list_tasks_page(db, agent_id, state=state.value if state else None, limit=page_size + 1, after=cursor, owner_email=owner_email)
     page = rows[:page_size]
     next_token = _encode_a2a_page_token(page[-1][1], page[-1][2]) if len(rows) > page_size else ""
-    return {"tasks": [wire for wire, _, _ in page], "nextPageToken": next_token}
+    return {"tasks": [wire for wire, _, _ in page], "nextPageToken": next_token, "stateCounts": service.count_tasks_by_state(db, agent_id, owner_email=owner_email)}
 
 
 @a2a_router.get("/{agent_id}/tasks/{task_id}", response_model=A2ATaskResponse, response_model_exclude_unset=True)

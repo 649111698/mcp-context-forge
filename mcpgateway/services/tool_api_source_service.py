@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional
 
 # Third-Party
 import httpx
-import orjson
+import meteorjson as orjson
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session

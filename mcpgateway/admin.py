@@ -52,7 +52,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 import httpx
-import orjson
+import meteorjson as orjson
 from pydantic import BaseModel, SecretStr, ValidationError
 from pydantic_core import ValidationError as CoreValidationError
 from sqlalchemy import and_, bindparam, case, cast, desc, false, func, or_, select, String, text
@@ -5602,7 +5602,7 @@ async def _admin_logout(request: Request) -> Response:
         if isinstance(token, str) and token:
             try:
                 # First-Party
-                from mcpgateway.services.token_blocklist_service import get_token_blocklist_service  # pylint: disable=import-outside-toplevel
+                from mcpgateway.services.token_blocklist_service import get_token_blocklist_service, revoke_session_token  # pylint: disable=import-outside-toplevel
 
                 payload = await verify_jwt_token_cached(token, request)
                 jti = payload.get("jti")
@@ -5623,7 +5623,7 @@ async def _admin_logout(request: Request) -> Response:
                     if last_activity_ts:
                         last_activity = datetime.fromtimestamp(last_activity_ts, tz=timezone.utc)
 
-                    blocklist_service.revoke_token(jti=jti, revoked_by=user_id, reason="admin_logout", token_expiry=token_expiry, last_activity=last_activity)
+                    await revoke_session_token(blocklist_service, jti, revoked_by=user_id, reason="admin_logout", token_expiry=token_expiry, last_activity=last_activity)
                     LOGGER.info(f"Token revoked during admin logout: jti={jti}", extra={"security_event": "admin_logout_token_revoked", "security_severity": "low", "jti": jti, "user_id": user_id})
             except Exception as revoke_error:
                 # Log but don't fail logout if token revocation fails
@@ -15681,7 +15681,7 @@ async def admin_events(request: Request, _user=Depends(get_current_user_with_per
         Example:
             Basic doctest demonstrating SSE formatting from mock data:
 
-            >>> import orjson, asyncio
+            >>> import meteorjson as orjson, asyncio
             >>> class DummyRequest:
             ...     async def is_disconnected(self):
             ...         return False
